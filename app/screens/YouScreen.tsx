@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert, Linking, StyleSheet, Text } from 'react-native';
+import { expo } from '../app.json';
 import * as accountsAPI from '../db/accountsAPI';
 import * as budgetAPI from '../db/budgetAPI';
 import { wipeAll } from '../db/database';
@@ -7,6 +8,9 @@ import * as transactionsAPI from '../db/transactionsAPI';
 import { color } from '../theme';
 import { Button, Card, Empty, Header, Hero, ListRow, MonthNav, Screen, Tile } from '../ui';
 import { applyFilters, inr, isoDate, total } from './activity';
+
+// no update check in-app (no network); the releases page shows what's newer than `expo.version`
+const RELEASES_URL = 'https://github.com/palxsh01/khata/releases/latest';
 
 export default function YouScreen({ onChanged }: { onChanged: () => void }) {
   const now = new Date();
@@ -113,6 +117,10 @@ export default function YouScreen({ onChanged }: { onChanged: () => void }) {
         ))}
       </Card>
 
+      <Text style={s.section}>App</Text>
+      <Text style={s.version}>Version {expo.version}</Text>
+      <Button label="Check for new updates" onPress={() => Linking.openURL(RELEASES_URL)} />
+
       <Text style={s.section}>Delete data</Text>
       <MonthNav
         label={pickedName}
@@ -126,5 +134,6 @@ export default function YouScreen({ onChanged }: { onChanged: () => void }) {
 }
 
 const s = StyleSheet.create({
-  section: { color: color.textTertiary, fontSize: 13, paddingHorizontal: 4, marginBottom: 8 }
+  section: { color: color.textTertiary, fontSize: 13, paddingHorizontal: 4, marginBottom: 8 },
+  version: { color: color.textSecondary, fontSize: 15, paddingHorizontal: 4, marginBottom: 12 }
 });
