@@ -8,6 +8,7 @@ import AccountsScreen from './screens/AccountsScreen';
 import BudgetScreen from './screens/BudgetScreen';
 import HomeScreen from './screens/HomeScreen';
 import PeopleScreen from './screens/PeopleScreen';
+import YouScreen from './screens/YouScreen';
 import { color, radius } from './theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -16,8 +17,9 @@ const TABS = [
   { key: 'activity', label: 'Activity', icon: 'reader', Screen: HomeScreen },
   { key: 'budget', label: 'Budget', icon: 'pie-chart', Screen: BudgetScreen },
   { key: 'people', label: 'People', icon: 'people', Screen: PeopleScreen },
-  { key: 'accounts', label: 'Accounts', icon: 'wallet', Screen: AccountsScreen }
-] as const satisfies readonly { key: string; label: string; icon: IconName; Screen: () => React.JSX.Element }[];
+  { key: 'accounts', label: 'Accounts', icon: 'wallet', Screen: AccountsScreen },
+  { key: 'you', label: 'You', icon: 'person-circle', Screen: YouScreen }
+] as const satisfies readonly { key: string; label: string; icon: IconName; Screen: (p: { onChanged: () => void }) => React.JSX.Element }[];
 
 export default function App() {
   const [active, setActive] = useState(0);
@@ -41,7 +43,7 @@ export default function App() {
 
   return (
     <View style={s.root}>
-      <Screen key={`${active}-${version}`} />
+      <Screen key={`${active}-${version}`} onChanged={bump} />
 
       {/* DEV ONLY: stripped from release builds by the __DEV__ guard */}
       {__DEV__ && (

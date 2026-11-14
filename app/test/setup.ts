@@ -1,4 +1,4 @@
 import { beforeEach } from 'vitest';
-import { wipe } from '../db/devSeed';
+import { wipeAll } from '../db/database';
 
-beforeEach(wipe);
+beforeEach(wipeAll);

@@ -1,4 +1,4 @@
-import db from './database';
+import db, { wipeAll } from './database';
 import * as accountsAPI from './accountsAPI';
 import * as budgetAPI from './budgetAPI';
 import * as peopleAPI from './peopleAPI';
@@ -18,19 +18,9 @@ const ITEMS = [
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function wipe(): void {
-  db.execSync(
-    `DELETE FROM splits;
-    DELETE FROM transactions;
-    DELETE FROM budgets;
-    DELETE FROM people;
-    DELETE FROM accounts;`
-  );
-}
-
 // DEV ONLY: wipes everything, then fills this month and last month with sample data
 export function seed(now = new Date()): void {
-  wipe();
+  wipeAll();
 
   const year = now.getFullYear();
   const month = now.getMonth() + 1;

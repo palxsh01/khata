@@ -42,6 +42,17 @@ export function RoundButton({ icon, onPress }: { icon: keyof typeof Ionicons.gly
   );
 }
 
+// ◀ label ▶; without onNext the ▶ is hidden (e.g. already on the current month)
+export function MonthNav({ label, onPrev, onNext }: { label: string; onPrev?: () => void; onNext?: () => void }) {
+  return (
+    <View style={s.monthNav}>
+      {onPrev ? <RoundButton icon="chevron-back" onPress={onPrev} /> : <View style={s.navSpacer} />}
+      <Text style={s.monthText}>{label}</Text>
+      {onNext ? <RoundButton icon="chevron-forward" onPress={onNext} /> : <View style={s.navSpacer} />}
+    </View>
+  );
+}
+
 export function Chip({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.chip, pressed && s.pressed]}>
@@ -195,6 +206,9 @@ export const s = StyleSheet.create({
   headerAction: { position: 'absolute', right: 0 },
   pill: { backgroundColor: color.surfaceRaised, borderRadius: radius.full, paddingHorizontal: 18, paddingVertical: 10 },
   pillText: { color: color.text, fontSize: 15, fontWeight: '500' },
+  monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  monthText: { color: color.text, fontSize: 16, fontWeight: '600' },
+  navSpacer: { width: 48 },
   round: { width: 48, height: 48, borderRadius: radius.full, backgroundColor: color.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
 
   hero: { alignItems: 'center', marginBottom: 28 },

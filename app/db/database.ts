@@ -62,4 +62,15 @@ db.execSync(
   `
 )
 
+// irreversible: empties every table (You page "Delete everything", dev seed, tests)
+export function wipeAll(): void {
+  db.execSync(
+    `DELETE FROM splits;
+    DELETE FROM transactions;
+    DELETE FROM budgets;
+    DELETE FROM people;
+    DELETE FROM accounts;`
+  );
+}
+
 export default db;

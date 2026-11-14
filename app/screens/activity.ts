@@ -20,19 +20,24 @@ export function total(txs: Transaction[]): number {
 // day of month from 'YYYY-MM-DD HH:MM:SS'
 export const dayOf = (t: Transaction) => Number(t.created_at.slice(8, 10));
 
-// a chart bar: covers [start, next bucket's start); empty label = no axis tick
+// a chart bar: covers [start, next bucket's start); empty label = no axis tick; title shows on long press
 export interface Bucket {
   start: string;
   label: string;
+  title: string;
 }
 
 // one bar per day of the month
 export function dayBuckets(year: number, month: number): Bucket[] {
   const n = new Date(year, month, 0).getDate();
-  return Array.from({ length: n }, (_, i) => ({
-    start: isoDate(new Date(year, month - 1, i + 1)),
-    label: [1, 7, 14, 21, 28, n].includes(i + 1) ? String(i + 1) : ''
-  }));
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(year, month - 1, i + 1);
+    return {
+      start: isoDate(d),
+      label: [1, 7, 14, 21, 28, n].includes(i + 1) ? String(i + 1) : '',
+      title: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+    };
+  });
 }
 
 // 7-day bars from `start` until `end`; the first bar of each month carries its name
@@ -44,7 +49,13 @@ export function weekBuckets(start: string, end: string): Bucket[] {
     const s = isoDate(day);
     if (s >= end) return out;
     const newMonth = s.slice(0, 7) !== out[out.length - 1]?.start.slice(0, 7);
-    out.push({ start: s, label: newMonth ? day.toLocaleDateString('en-IN', { month: 'short' }) : '' });
+    const last = new Date(y, m - 1, d + 7 * i + 6);
+    const short = (x: Date) => x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    out.push({
+      start: s,
+      label: newMonth ? day.toLocaleDateString('en-IN', { month: 'short' }) : '',
+      title: `${short(day)} – ${short(last)}`
+    });
   }
 }
 
@@ -55,7 +66,7 @@ export function monthBuckets(year: number, month: number, count: number): Bucket
     const label = count <= 12
       ? (i % 3 === 0 ? d.toLocaleDateString('en-IN', { month: 'short' }) : '')
       : (i === 0 || d.getMonth() === 0 ? String(d.getFullYear()) : '');
-    return { start: isoDate(d), label };
+    return { start: isoDate(d), label, title: d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) };
   });
 }
 

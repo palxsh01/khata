@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import db from './database';
+import * as accounts from './accountsAPI';
+import * as budgets from './budgetAPI';
 import * as people from './peopleAPI';
 import * as splits from './splitsAPI';
 import * as tx from './transactionsAPI';
@@ -176,6 +178,32 @@ describe('transactionsAPI', () => {
       expect(splits.getUnsettled(p)).toHaveLength(0);
       expect(splits.getByID(ids[0])).toMatchObject({ settled: 1, source_transaction_id: null });
     });
+  });
+
+  it('removeMonth deletes only that month, cascades splits, reopens what its repayments settled', () => {
+    const at = (id: number, ts: string) => db.runSync('UPDATE transactions SET created_at = ? WHERE id = ?', [ts, id]);
+    const p = people.create('Rahul');
+    const acc = accounts.create('HDFC');
+    budgets.create(9, 2026, 1000);
+    budgets.create(10, 2026, 1000);
+
+    const augDinner = tx.create({ amount: 900, splits: [{ person_id: p, share_amount: 300 }] });
+    at(augDinner, '2026-08-20 20:00:00');
+    const sepLunch = tx.create({ amount: 400, splits: [{ person_id: p, share_amount: 200 }] });
+    at(sepLunch, '2026-09-10 13:00:00');
+    const repayment = tx.settleSplits(splits.getByTransaction(augDinner).map((x) => x.id));
+    at(repayment, '2026-09-30 23:59:59');
+    const oct = tx.create({ amount: 50 });
+    at(oct, '2026-10-01 00:00:00');
+
+    tx.removeMonth(9, 2026);
+
+    expect(tx.getAll(-1).map((t) => t.id).sort()).toEqual([augDinner, oct].sort());
+    expect(splits.getByTransaction(sepLunch)).toHaveLength(0);
+    expect(splits.getUnsettled(p).map((x) => x.transaction_id)).toEqual([augDinner]);
+    expect(budgets.getAll().map((b) => b.month)).toEqual([10]);
+    expect(people.getByID(p)).not.toBeNull();
+    expect(accounts.getByID(acc)).not.toBeNull();
   });
 });
 

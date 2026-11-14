@@ -126,6 +126,26 @@ export function remove(id: number): void {
   );
 }
 
+// irreversible: the month's transactions (splits cascade) and its budget; accounts and people stay.
+// splits settled by a deleted repayment reopen via the trigger
+export function removeMonth(month: number, year: number): void {
+  const [start, end] = monthRange(month, year);
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      `DELETE FROM transactions
+      WHERE created_at >= ? AND created_at < ?`,
+      [start, end]
+    );
+
+    db.runSync(
+      `DELETE FROM budgets
+      WHERE month = ? AND year = ?`,
+      [month, year]
+    );
+  });
+}
+
 export function createSettlement(
   input: Omit<TransactionInput, 'splits'>,
   splitIds: number[]

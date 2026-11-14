@@ -37,12 +37,14 @@ describe('activity helpers', () => {
     const b = dayBuckets(2026, 2);
     expect(b).toHaveLength(28);
     expect(b.filter((x) => x.label).map((x) => x.label)).toEqual(['1', '7', '14', '21', '28']);
+    expect(b[4].title).toBe('5 February');
   });
 
   it('week buckets step 7 days, stop at end and name each new month', () => {
     const b = weekBuckets('2026-08-01', '2026-11-01');
     expect(b).toHaveLength(14);
     expect(b[1].start).toBe('2026-08-08');
+    expect(b[1].title).toBe('8 Aug – 14 Aug');
     expect(b[b.length - 1].start).toBe('2026-10-31');
     expect(b.filter((x) => x.label).map((x) => x.start)).toEqual(['2026-08-01', '2026-09-05', '2026-10-03']);
   });
@@ -50,6 +52,7 @@ describe('activity helpers', () => {
   it('month buckets cross years; monthly totals', () => {
     const b = monthBuckets(2025, 11, 12);
     expect([b[0].start, b[2].start, b[11].start]).toEqual(['2025-11-01', '2026-01-01', '2026-10-01']);
+    expect(b[0].title).toBe('November 2025');
     expect(monthBuckets(2024, 6, 30).filter((x) => x.label).map((x) => x.label)).toEqual(['2024', '2025', '2026']);
     const totals = bucketTotals(applyFilters(txs, 'expense', null), monthBuckets(2026, 8, 3));
     expect(totals).toEqual([0, 150, 0]);

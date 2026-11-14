@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as accountsAPI from '../db/accountsAPI';
 import * as transactionsAPI from '../db/transactionsAPI';
 import type { Transaction, TxType } from '../db/transactionsAPI';
 import { color, radius, space } from '../theme';
-import { Card, Chip, Empty, Hero, ListRow, Options, RoundButton, Screen } from '../ui';
+import { Card, Chip, Empty, Hero, ListRow, MonthNav, Options, Screen } from '../ui';
 import {
   applyFilters, bucketTotals, compact, dayBuckets, dayLabel, dayOf, groupByDay, inr, isoDate, monthBuckets, pctChange,
   total, weekBuckets, type Bucket
 } from './activity';
 
 const CHART_H = 200;
+const TIP_W = 130;
 
 type Range = 'month' | '3m' | '1y' | 'all';
 const RANGES = [
@@ -38,6 +39,8 @@ export default function HomeScreen() {
   const [range, setRange] = useState<Range>('month');
   const [monthBack, setMonthBack] = useState(0); // Month view: 0 = this month
   const [year, setYear] = useState<number | null>(null); // 1Y view: null = last 12 months
+  const [chartW, setChartW] = useState(0); // Month view pages are one chart wide
+  const listRef = useRef<FlatList<number>>(null);
 
   // ponytail: every transaction loaded once per mount (App remounts after adds); query per range if this gets slow
   // getAll(-1): SQLite reads LIMIT -1 as no limit
@@ -86,6 +89,20 @@ export default function HomeScreen() {
 
   const years = Array.from({ length: cy - fy + 1 }, (_, i) => cy - i);
 
+  // Month view swipes between pages, oldest (first transaction's month) to this month
+  const count = Math.max((cy - fy) * 12 + cm - fm + 1, 1);
+  const goMonth = (back: number) => {
+    setMonthBack(back);
+    listRef.current?.scrollToIndex({ index: count - 1 - back, animated: true });
+  };
+  const monthBars = (back: number) => {
+    const [y, m] = ym(back);
+    const b = dayBuckets(y, m);
+    const e = isoDate(new Date(y, m, 1));
+    const txs = applyFilters(all.filter((t) => t.created_at >= b[0].start && t.created_at < e), type, accountId);
+    return <Bars totals={bucketTotals(txs, b)} buckets={b} upTo={b.filter((x) => x.start <= today).length} />;
+  };
+
   return (
     <Screen>
       <View style={s.rangeRow}>
@@ -93,11 +110,11 @@ export default function HomeScreen() {
       </View>
 
       {range === 'month' && (
-        <View style={s.monthNav}>
-          <RoundButton icon="chevron-back" onPress={() => setMonthBack(monthBack + 1)} />
-          <Text style={s.monthText}>{monthName(...ym(monthBack))}</Text>
-          {monthBack ? <RoundButton icon="chevron-forward" onPress={() => setMonthBack(monthBack - 1)} /> : <View style={s.navSpacer} />}
-        </View>
+        <MonthNav
+          label={monthName(...ym(monthBack))}
+          onPrev={monthBack < count - 1 ? () => goMonth(monthBack + 1) : undefined}
+          onNext={monthBack ? () => goMonth(monthBack - 1) : undefined}
+        />
       )}
       {range === '1y' && (
         <View style={s.rangeRow}>
@@ -126,7 +143,27 @@ export default function HomeScreen() {
         )}
       />
 
-      <Bars totals={bucketTotals(shown, buckets)} buckets={buckets} upTo={buckets.filter((b) => b.start <= today).length} />
+      {range === 'month' ? (
+        <View onLayout={(e) => setChartW(e.nativeEvent.layout.width)}>
+          {chartW > 0 && (
+            <FlatList
+              ref={listRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              data={Array.from({ length: count }, (_, i) => count - 1 - i)}
+              keyExtractor={String}
+              getItemLayout={(_, i) => ({ length: chartW, offset: chartW * i, index: i })}
+              initialScrollIndex={count - 1 - monthBack}
+              onMomentumScrollEnd={(e) => setMonthBack(count - 1 - Math.round(e.nativeEvent.contentOffset.x / chartW))}
+              extraData={`${type}-${accountId}`}
+              renderItem={({ item }) => <View style={{ width: chartW }}>{monthBars(item)}</View>}
+            />
+          )}
+        </View>
+      ) : (
+        <Bars totals={bucketTotals(shown, buckets)} buckets={buckets} upTo={buckets.filter((b) => b.start <= today).length} />
+      )}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         <Chip
@@ -156,8 +193,10 @@ export default function HomeScreen() {
   );
 }
 
-// bars after `upTo` haven't happened yet and are drawn as ghosts
+// bars after `upTo` haven't happened yet and are drawn as ghosts; holding a bar shows its date and total
 function Bars({ totals, buckets, upTo }: { totals: number[]; buckets: Bucket[]; upTo: number }) {
+  const [sel, setSel] = useState<number | null>(null);
+  const [barsW, setBarsW] = useState(0);
   const max = Math.max(...totals, 1);
   const avg = totals.slice(0, upTo).reduce((a, b) => a + b, 0) / Math.max(upTo, 1);
   const avgY = (avg / max) * CHART_H;
@@ -166,23 +205,39 @@ function Bars({ totals, buckets, upTo }: { totals: number[]; buckets: Bucket[]; 
   return (
     <View style={s.chart}>
       <View style={s.chartRow}>
-        <View style={s.bars}>
+        <View style={s.bars} onLayout={(e) => setBarsW(e.nativeEvent.layout.width)}>
           {totals.map((v, i) => (
-            <View key={i} style={s.barSlot}>
+            <Pressable
+              key={i}
+              style={s.barSlot}
+              delayLongPress={250}
+              onLongPress={i < upTo ? () => setSel(i) : undefined}
+              onPressOut={() => setSel(null)}
+            >
               <View
                 style={[
                   s.bar,
                   { width },
                   i >= upTo
                     ? { height: CHART_H, backgroundColor: color.track, opacity: 0.35 }
-                    : { height: Math.max((v / max) * CHART_H, 2), backgroundColor: v ? color.text : color.track }
+                    : { height: Math.max((v / max) * CHART_H, 2), backgroundColor: v ? color.text : color.track },
+                  sel !== null && sel !== i && { opacity: 0.35 }
                 ]}
               />
-            </View>
+            </Pressable>
           ))}
           {avg > 0 && (
             <View style={[s.avgLine, { bottom: avgY }]}>
               {Array.from({ length: 48 }, (_, i) => <View key={i} style={s.dash} />)}
+            </View>
+          )}
+          {sel !== null && (
+            <View
+              pointerEvents="none"
+              style={[s.tip, { left: Math.min(Math.max(((sel + 0.5) * barsW) / totals.length - TIP_W / 2, 0), barsW - TIP_W) }]}
+            >
+              <Text style={s.tipTitle}>{buckets[sel].title}</Text>
+              <Text style={s.tipValue}>{inr(totals[sel])}</Text>
             </View>
           )}
         </View>
@@ -224,9 +279,6 @@ function Row({ tx, first }: { tx: Transaction; first: boolean }) {
 
 const s = StyleSheet.create({
   rangeRow: { alignItems: 'center' },
-  monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  monthText: { color: color.text, fontSize: 16, fontWeight: '600' },
-  navSpacer: { width: 48 },
 
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   deltaText: { fontSize: 14 },
@@ -242,6 +294,9 @@ const s = StyleSheet.create({
   axisText: { position: 'absolute', right: 0, color: color.textTertiary, fontSize: 12 },
   ticks: { flexDirection: 'row', marginTop: 8 },
   tickText: { width: 40, textAlign: 'center', color: color.textTertiary, fontSize: 12 },
+  tip: { position: 'absolute', top: 0, width: TIP_W, padding: 8, borderRadius: radius.tile, backgroundColor: color.surfaceRaised },
+  tipTitle: { color: color.textSecondary, fontSize: 12 },
+  tipValue: { color: color.text, fontSize: 16, fontWeight: '600', marginTop: 2 },
 
   chips: { gap: 8, marginBottom: space.section },
 
