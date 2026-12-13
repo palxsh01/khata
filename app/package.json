@@ -18,7 +18,7 @@
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build:apk": "expo prebuild -p android --clean && cd android && ./gradlew assembleRelease"
+    "build:apk": "expo prebuild -p android --clean && cd android && ./gradlew assembleRelease && cd app/build/outputs/apk/release && mv app-release.apk khata-v$(node -p \"require('../../../../../../app.json').expo.version\").apk && ls -l khata-v*.apk"
   },
   "private": true,
   "devDependencies": {
