@@ -1,5 +1,4 @@
 import db from './database';
-
 export interface Person {
   id: number;
   name: string;
