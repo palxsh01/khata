@@ -2,10 +2,10 @@ import { useMemo, useReducer, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import * as budgetAPI from '../db/budgetAPI';
 import { color } from '../theme';
-import { Button, Card, Empty, Field, Header, ListRow, Ring, Screen, Sheet, parseAmount, s as ui } from '../ui';
+import { Button, Card, Empty, Field, Header, ListRow, Ring, Screen, Sheet, parseAmount, s as ui, useOnAdd } from '../ui';
 import { inr } from './activity';
 
-export default function BudgetScreen() {
+export default function BudgetScreen({ add }: { add: number }) {
   const now = new Date();
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -15,6 +15,8 @@ export default function BudgetScreen() {
   const status = useMemo(() => budgetAPI.getByMonth(month, year), [v]);
   const [holding, setHolding] = useState(false);
   const [draft, setDraft] = useState<string | null>(null); // null = sheet closed
+
+  useOnAdd(add, () => setDraft(status ? String(status.budget) : ''));
 
   const save = () => {
     const n = parseAmount(draft ?? '');
@@ -30,7 +32,7 @@ export default function BudgetScreen() {
 
   return (
     <Screen>
-      <Header title={monthName} icon="pencil" onPress={() => setDraft(status ? String(status.budget) : '')} />
+      <Header title={monthName} />
 
       {status ? (
         <>

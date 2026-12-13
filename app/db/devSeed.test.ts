@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as accountsAPI from './accountsAPI';
 import * as budgetAPI from './budgetAPI';
+import * as categoriesAPI from './categoriesAPI';
 import { seed } from './devSeed';
 import * as splitsAPI from './splitsAPI';
 import * as transactionsAPI from './transactionsAPI';
@@ -15,6 +16,7 @@ describe('devSeed', () => {
     expect(transactionsAPI.getByMonth(9, 2026).length).toBeGreaterThan(60);
     expect(transactionsAPI.getByMonth(10, 2026).length).toBeGreaterThan(50);
     expect(budgetAPI.getByMonth(10, 2026)).not.toBeNull();
+    expect(categoriesAPI.getAll()).toHaveLength(5);
     expect(splitsAPI.getBalances().map((b) => [b.person_name, b.balance])).toEqual([
       ['Bina', 800],
       ['Rahul', 1200]

@@ -58,15 +58,28 @@ export function getByTransaction(transactionId: number): SplitWithPerson[] {
   );
 }
 
-export function getUnsettled(personId: number): UnsettledSplit[] {
+// settledBy: also return the splits that repayment settled (editing it lets you untick them)
+export function getUnsettled(personId: number, settledBy?: number): UnsettledSplit[] {
   return db.getAllSync<UnsettledSplit>(
     `SELECT s.*, p.name AS person_name, t.paid_for
     FROM splits s
     JOIN people p ON p.id = s.person_id
     JOIN transactions t ON t.id = s.transaction_id
-    WHERE s.person_id = ? AND s.settled = 0
+    WHERE s.person_id = ? AND (s.settled = 0 OR s.source_transaction_id = ?)
     ORDER BY s.created_at, s.id`,
-    [personId]
+    [
+      personId,
+      settledBy ?? null
+    ]
+  );
+}
+
+// the splits a repayment transaction settled; empty = it isn't a repayment
+export function getSettledBy(transactionId: number): SplitWithPerson[] {
+  return db.getAllSync<SplitWithPerson>(
+    `${SELECT_WITH_PERSON}
+    WHERE s.source_transaction_id = ?`,
+    [transactionId]
   );
 }
 

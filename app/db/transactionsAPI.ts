@@ -11,6 +11,8 @@ export interface Transaction {
   amount: number;
   paid_by: string;
   paid_for: string | null;
+  place: string | null;
+  category_id: number | null;
   account_id: number | null;
   type: TxType;
   is_split: 0 | 1;
@@ -25,13 +27,15 @@ export interface TransactionInput {
   amount: number;
   paid_by?: string;
   paid_for?: string | null;
+  place?: string | null;
+  category_id?: number | null;
   account_id?: number | null;
   type?: TxType;
   created_at?: string; // IST 'YYYY-MM-DD HH:MM:SS'; defaults to now
   splits?: SplitInput[];
 }
 
-const UPDATABLE = ['amount', 'paid_by', 'paid_for', 'account_id', 'type'] as const;
+const UPDATABLE = ['amount', 'paid_by', 'paid_for', 'place', 'category_id', 'account_id', 'type'] as const;
 type Updatable = Partial<Pick<Transaction, (typeof UPDATABLE)[number]>>;
 
 export function getAll(limit = 50, offset = 0): Transaction[] {
@@ -66,41 +70,102 @@ export function getByID(id: number): TransactionWithSplits | null {
   return { ...tx, splits: getByTransaction(id) };
 }
 
+// call inside a db transaction
+function insert(input: TransactionInput, defaultType: TxType): number {
+  return db.runSync(
+    `INSERT INTO transactions
+    (amount, paid_by, paid_for, place, category_id, account_id, type, created_at)
+    VALUES(?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', '+5 hours', '+30 minutes')))`,
+    [
+      input.amount,
+      input.paid_by ?? 'me',
+      input.paid_for ?? null,
+      input.place ?? null,
+      input.category_id ?? null,
+      input.account_id ?? null,
+      input.type ?? defaultType,
+      input.created_at ?? null
+    ]
+  ).lastInsertRowId;
+}
+
+// call inside a db transaction
+function insertSplits(id: number, splits: SplitInput[]): void {
+  for (const s of splits) {
+    db.runSync(
+      `INSERT INTO splits
+      (transaction_id, person_id, share_amount)
+      VALUES(?, ?, ?)`,
+      [
+        id,
+        s.person_id,
+        s.share_amount
+      ]
+    );
+  }
+
+  db.runSync(
+    `UPDATE transactions
+    SET is_split = ?
+    WHERE id = ?`,
+    [
+      splits.length ? 1 : 0,
+      id
+    ]
+  );
+}
+
 export function create(input: TransactionInput): number {
-  const splits = input.splits ?? [];
   let id = 0;
 
   db.withTransactionSync(() => {
-    id = db.runSync(
-      `INSERT INTO transactions 
-      (amount, paid_by, paid_for, account_id, type, is_split, created_at)
-      VALUES(?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', '+5 hours', '+30 minutes')))`,
+    id = insert(input, 'expense');
+    insertSplits(id, input.splits ?? []);
+  });
+
+  return id;
+}
+
+// full edit from the transaction sheet. created_at omitted = keep it.
+// input.splits given = replace the splits (new ones start unsettled); omitted = keep them as they are.
+// settleIds: splits this transaction repays. What it settled before reopens first, then these are settled.
+export function edit(id: number, input: TransactionInput, settleIds: number[] = []): void {
+  db.withTransactionSync(() => {
+    db.runSync(
+      `UPDATE transactions
+      SET amount = ?, paid_by = ?, paid_for = ?, place = ?, category_id = ?, account_id = ?, type = ?,
+        created_at = COALESCE(?, created_at)
+      WHERE id = ?`,
       [
         input.amount,
         input.paid_by ?? 'me',
         input.paid_for ?? null,
+        input.place ?? null,
+        input.category_id ?? null,
         input.account_id ?? null,
         input.type ?? 'expense',
-        splits.length ? 1 : 0,
-        input.created_at ?? null
+        input.created_at ?? null,
+        id
       ]
-    ).lastInsertRowId;
+    );
 
-    for (const s of splits) {
+    if (input.splits) {
       db.runSync(
-        `INSERT INTO splits
-        (transaction_id, person_id, share_amount)
-        VALUES(?, ?, ?)`,
-        [
-          id,
-          s.person_id,
-          s.share_amount
-        ]
+        `DELETE FROM splits
+        WHERE transaction_id = ?`,
+        [id]
       );
+      insertSplits(id, input.splits);
     }
-  });
 
-  return id;
+    db.runSync(
+      `UPDATE splits
+      SET settled = 0, settled_at = NULL, source_transaction_id = NULL
+      WHERE source_transaction_id = ?`,
+      [id]
+    );
+    if (settleIds.length) markSettled(id, settleIds);
+  });
 }
 
 export function update(id: number, fields: Updatable): void {
@@ -155,18 +220,7 @@ export function createSettlement(
   let id = 0;
   db.withTransactionSync(() => {
     // not create(): it opens its own transaction, and SQLite can't nest BEGIN
-    id = db.runSync(
-      `INSERT INTO transactions
-      (amount, paid_by, paid_for, account_id, type)
-      VALUES(?, ?, ?, ?, ?)`,
-      [
-        input.amount,
-        input.paid_by ?? 'me',
-        input.paid_for ?? null,
-        input.account_id ?? null,
-        input.type ?? 'income'
-      ]
-    ).lastInsertRowId;
+    id = insert(input, 'income');
 
     markSettled(id, splitIds);
   });

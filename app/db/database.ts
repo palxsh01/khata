@@ -19,6 +19,12 @@ db.execSync(
     created_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
   );
 
+  CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
+  );
+
   CREATE TABLE IF NOT EXISTS budgets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
@@ -62,11 +68,22 @@ db.execSync(
   `
 )
 
+// columns added after release: ALTER keeps existing data, and new installs take the same path
+const cols = db.getAllSync<{ name: string }>(`PRAGMA table_info(transactions)`).map((c) => c.name);
+if (!cols.includes('place')) db.execSync(`ALTER TABLE transactions ADD COLUMN place TEXT`);
+if (!cols.includes('category_id')) {
+  db.execSync(`ALTER TABLE transactions ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL`);
+}
+
+const catCols = db.getAllSync<{ name: string }>(`PRAGMA table_info(categories)`).map((c) => c.name);
+if (!catCols.includes('icon')) db.execSync(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT 'pricetag'`);
+
 // irreversible: empties every table (You page "Delete everything", dev seed, tests)
 export function wipeAll(): void {
   db.execSync(
     `DELETE FROM splits;
     DELETE FROM transactions;
+    DELETE FROM categories;
     DELETE FROM budgets;
     DELETE FROM people;
     DELETE FROM accounts;`

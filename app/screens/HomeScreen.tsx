@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useReducer, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as accountsAPI from '../db/accountsAPI';
+import * as categoriesAPI from '../db/categoriesAPI';
 import * as transactionsAPI from '../db/transactionsAPI';
 import type { Transaction, TxType } from '../db/transactionsAPI';
 import { color, radius, space } from '../theme';
-import { Card, Chip, Empty, Hero, ListRow, MonthNav, Options, Screen } from '../ui';
+import { Card, Chip, Empty, Hero, ListRow, MonthNav, Options, Screen, useOnAdd, type IconName } from '../ui';
+import TransactionSheet from './AddTransactionSheet';
 import {
   applyFilters, bucketTotals, compact, dayBuckets, dayLabel, dayOf, groupByDay, inr, isoDate, monthBuckets, pctChange,
   total, weekBuckets, type Bucket
@@ -22,7 +24,7 @@ const RANGES = [
   { id: 'all', label: 'Lifetime' }
 ];
 
-export default function HomeScreen() {
+export default function HomeScreen({ add }: { add: number }) {
   const now = new Date();
   const today = isoDate(now);
   const cy = now.getFullYear();
@@ -42,9 +44,18 @@ export default function HomeScreen() {
   const [chartW, setChartW] = useState(0); // Month view pages are one chart wide
   const listRef = useRef<FlatList<number>>(null);
 
-  // ponytail: every transaction loaded once per mount (App remounts after adds); query per range if this gets slow
+  // sheet: null = closed, 0 = new transaction, else the id being viewed / edited
+  const [sheet, setSheet] = useState<number | null>(null);
+  const [v, reload] = useReducer((x: number) => x + 1, 0);
+  useOnAdd(add, () => setSheet(0));
+
+  // ponytail: every transaction loaded on mount and after each save; query per range if this gets slow
   // getAll(-1): SQLite reads LIMIT -1 as no limit
-  const { all, accounts } = useMemo(() => ({ all: transactionsAPI.getAll(-1), accounts: accountsAPI.getAll() }), []);
+  const { all, accounts, icons } = useMemo(() => ({
+    all: transactionsAPI.getAll(-1),
+    accounts: accountsAPI.getAll(),
+    icons: new Map(categoriesAPI.getAll().map((c) => [c.id, c.icon as IconName]))
+  }), [v]);
   const [fy, fm] = (all[all.length - 1]?.created_at ?? today).split('-').map(Number);
 
   let buckets: Bucket[];
@@ -183,12 +194,23 @@ export default function HomeScreen() {
             <Text style={s.sectionText}>{inr(g.total)}</Text>
           </View>
           <Card>
-            {g.items.map((t, i) => <Row key={t.id} tx={t} first={i === 0} />)}
+            {g.items.map((t, i) => <Row key={t.id} tx={t} icon={icons.get(t.category_id!)} first={i === 0} onPress={() => setSheet(t.id)} />)}
           </Card>
         </View>
       ))}
 
       {!shown.length && <Empty text={`No ${type === 'expense' ? 'expenses' : 'income'} ${phrase}`} />}
+
+      {sheet !== null && (
+        <TransactionSheet
+          id={sheet || null}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
+            setSheet(null);
+            reload();
+          }}
+        />
+      )}
     </Screen>
   );
 }
@@ -261,18 +283,25 @@ function Bars({ totals, buckets, upTo }: { totals: number[]; buckets: Bucket[]; 
   );
 }
 
-function Row({ tx, first }: { tx: Transaction; first: boolean }) {
+// the category's icon, or the title's first letter when uncategorised
+function Row({ tx, icon, first, onPress }: { tx: Transaction; icon?: IconName; first: boolean; onPress: () => void }) {
   const title = tx.paid_for || (tx.type === 'income' ? 'Income' : 'Expense');
   const income = tx.type === 'income';
 
   return (
     <ListRow
       first={first}
-      left={<View style={s.tile}><Text style={s.tileText}>{title[0].toUpperCase()}</Text></View>}
+      left={
+        <View style={s.tile}>
+          {icon ? <Ionicons name={icon} size={20} color={color.text} /> : <Text style={s.tileText}>{title[0].toUpperCase()}</Text>}
+        </View>
+      }
       title={title}
+      sub={tx.place ?? undefined}
       tags={[...(tx.is_split ? ['split'] : []), ...(tx.paid_by !== 'me' ? [`paid by ${tx.paid_by}`] : [])]}
       right={`${income ? '+' : ''}${inr(tx.amount)}`}
       rightColor={income ? color.positive : undefined}
+      onPress={onPress}
     />
   );
 }

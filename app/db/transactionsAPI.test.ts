@@ -205,5 +205,57 @@ describe('transactionsAPI', () => {
     expect(people.getByID(p)).not.toBeNull();
     expect(accounts.getByID(acc)).not.toBeNull();
   });
+
+  describe('edit', () => {
+    it('changes every field and keeps created_at when omitted', () => {
+      const id = tx.create({ amount: 100, paid_for: 'a', created_at: '2026-09-03 12:00:00' });
+      tx.edit(id, { amount: 50, type: 'income', paid_for: 'b', place: 'Office' });
+      expect(tx.getByID(id)).toMatchObject({
+        amount: 50, type: 'income', paid_for: 'b', place: 'Office', created_at: '2026-09-03 12:00:00'
+      });
+    });
+
+    it('keeps splits (and their settled state) when splits are omitted', () => {
+      const p = people.create('Rahul');
+      const id = tx.create({ amount: 100, splits: [{ person_id: p, share_amount: 50 }] });
+      const [s1] = splits.getByTransaction(id);
+      tx.createSettlement({ amount: 50 }, [s1.id]);
+      tx.edit(id, { amount: 100, paid_for: 'renamed' });
+      expect(splits.getByTransaction(id)[0]).toMatchObject({ id: s1.id, settled: 1 });
+    });
+
+    it('replaces splits when given; new ones start unsettled, is_split follows', () => {
+      const p = people.create('Rahul');
+      const id = tx.create({ amount: 100, splits: [{ person_id: p, share_amount: 50 }] });
+      tx.edit(id, { amount: 120, splits: [{ person_id: p, share_amount: 60 }] });
+      expect(tx.getByID(id)).toMatchObject({ is_split: 1, splits: [{ share_amount: 60, settled: 0 }] });
+      tx.edit(id, { amount: 120, splits: [] });
+      expect(tx.getByID(id)).toMatchObject({ is_split: 0, splits: [] });
+    });
+
+    it('re-settles a repayment: old splits reopen, newly ticked ones settle', () => {
+      const p = people.create('Rahul');
+      const a = tx.create({ amount: 100, splits: [{ person_id: p, share_amount: 50 }] });
+      const b = tx.create({ amount: 60, splits: [{ person_id: p, share_amount: 30 }] });
+      const [sa] = splits.getByTransaction(a);
+      const [sb] = splits.getByTransaction(b);
+      const pay = tx.createSettlement({ amount: 50 }, [sa.id]);
+
+      expect(splits.getUnsettled(p, pay).map((s) => s.id)).toEqual([sa.id, sb.id]);
+      tx.edit(pay, { amount: 30, type: 'income' }, [sb.id]);
+      expect(splits.getByID(sa.id)).toMatchObject({ settled: 0, source_transaction_id: null });
+      expect(splits.getSettledBy(pay).map((s) => s.id)).toEqual([sb.id]);
+    });
+  });
+
+  it('createSettlement takes a backdated date, place and category', () => {
+    const p = people.create('Rahul');
+    const t = tx.create({ amount: 100, splits: [{ person_id: p, share_amount: 50 }] });
+    const id = tx.createSettlement(
+      { amount: 50, created_at: '2026-09-03 12:00:00', place: 'UPI' },
+      splits.getByTransaction(t).map((s) => s.id)
+    );
+    expect(tx.getByID(id)).toMatchObject({ type: 'income', created_at: '2026-09-03 12:00:00', place: 'UPI' });
+  });
 });
 

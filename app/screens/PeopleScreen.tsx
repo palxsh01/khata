@@ -7,10 +7,10 @@ import * as splitsAPI from '../db/splitsAPI';
 import type { UnsettledSplit } from '../db/splitsAPI';
 import * as transactionsAPI from '../db/transactionsAPI';
 import { color } from '../theme';
-import { Button, Card, Empty, Field, Header, Hero, ListRow, Screen, Sheet, Tile } from '../ui';
+import { Button, Card, Empty, Field, Header, Hero, ListRow, Screen, Sheet, Tile, useOnAdd } from '../ui';
 import { dayLabel, inr } from './activity';
 
-export default function PeopleScreen() {
+export default function PeopleScreen({ add: addCount }: { add: number }) {
   const [v, reload] = useReducer((x: number) => x + 1, 0);
   const { people, balance } = useMemo(() => ({
     people: peopleAPI.getAll(),
@@ -19,6 +19,8 @@ export default function PeopleScreen() {
 
   const [adding, setAdding] = useState<string | null>(null); // null = sheet closed
   const [settling, setSettling] = useState<Person | null>(null);
+
+  useOnAdd(addCount, () => setAdding(''));
 
   const owedToMe = [...balance.values()].filter((b) => b > 0).reduce((a, b) => a + b, 0);
   const iOwe = [...balance.values()].filter((b) => b < 0).reduce((a, b) => a - b, 0);
@@ -52,7 +54,7 @@ export default function PeopleScreen() {
 
   return (
     <Screen>
-      <Header title="People" icon="person-add" onPress={() => setAdding('')} />
+      <Header title="People" />
       <Hero
         label="Net owed to you"
         value={inr(owedToMe - iOwe, 0)}

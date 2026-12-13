@@ -4,7 +4,7 @@ import { applyFilters, bucketTotals, compact, dayBuckets, dayLabel, groupByDay, 
 
 let id = 0;
 const t = (created_at: string, amount: number, extra: Partial<Transaction> = {}): Transaction => ({
-  id: ++id, amount, paid_by: 'me', paid_for: null, account_id: null, type: 'expense', is_split: 0, created_at, ...extra
+  id: ++id, amount, paid_by: 'me', paid_for: null, place: null, category_id: null, account_id: null, type: 'expense', is_split: 0, created_at, ...extra
 });
 
 const txs = [

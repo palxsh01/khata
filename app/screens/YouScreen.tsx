@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useReducer, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text } from 'react-native';
 import { expo } from '../app.json';
 import * as accountsAPI from '../db/accountsAPI';
 import * as budgetAPI from '../db/budgetAPI';
+import * as categoriesAPI from '../db/categoriesAPI';
 import { wipeAll } from '../db/database';
 import * as transactionsAPI from '../db/transactionsAPI';
 import { color } from '../theme';
-import { Button, Card, Empty, Header, Hero, ListRow, MonthNav, Screen, Tile } from '../ui';
+import { Button, Card, Empty, Field, Header, Hero, IconPicker, ListRow, MonthNav, Screen, Sheet, Tile, type IconName } from '../ui';
+import { Ionicons } from '@expo/vector-icons';
 import { applyFilters, inr, isoDate, total } from './activity';
 
 // no update check in-app (no network); the releases page shows what's newer than `expo.version`
@@ -20,6 +22,38 @@ export default function YouScreen({ onChanged }: { onChanged: () => void }) {
   // getAll(-1): SQLite reads LIMIT -1 as no limit
   const { accounts, all } = useMemo(() => ({ accounts: accountsAPI.getAll(), all: transactionsAPI.getAll(-1) }), []);
   const [monthBack, setMonthBack] = useState(0); // month to delete: 0 = this month
+  const [cv, reloadCategories] = useReducer((x: number) => x + 1, 0);
+  const categories = useMemo(() => categoriesAPI.getAll(), [cv]);
+  const [category, setCategory] = useState<{ id: number | null; name: string; icon: string } | null>(null); // null = sheet closed; id null = new
+
+  const saveCategory = () => {
+    if (!category?.name.trim()) return;
+    try {
+      if (category.id === null) categoriesAPI.create(category.name, category.icon);
+      else categoriesAPI.update(category.id, category.name, category.icon);
+      setCategory(null);
+      reloadCategories();
+    } catch {
+      Alert.alert('Name taken', `You already have a category called ${category.name.trim()}.`);
+    }
+  };
+
+  const deleteCategory = () => {
+    const id = category?.id;
+    if (id == null) return;
+    Alert.alert(`Delete ${category?.name}?`, 'Its transactions stay, without a category.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          categoriesAPI.remove(id);
+          setCategory(null);
+          reloadCategories();
+        }
+      }
+    ]);
+  };
 
   const totalBalance = accounts.reduce((a, x) => a + x.current_balance, 0);
 
@@ -62,7 +96,7 @@ export default function YouScreen({ onChanged }: { onChanged: () => void }) {
   };
 
   const deleteEverything = () =>
-    Alert.alert('Delete everything?', "All accounts, people, budgets, transactions and splits. This can't be undone.", [
+    Alert.alert('Delete everything?', "All accounts, people, categories, budgets, transactions and splits. This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete everything',
@@ -116,6 +150,36 @@ export default function YouScreen({ onChanged }: { onChanged: () => void }) {
           />
         ))}
       </Card>
+
+      <Text style={s.section}>Categories</Text>
+      {categories.length > 0 && (
+        <Card>
+          {categories.map((c, i) => (
+            <ListRow
+              key={c.id}
+              first={i === 0}
+              left={<Ionicons name={c.icon as IconName} size={22} color={color.text} />}
+              title={c.name}
+              right=""
+              onPress={() => setCategory({ id: c.id, name: c.name, icon: c.icon })}
+            />
+          ))}
+        </Card>
+      )}
+      <Button label="Add category" onPress={() => setCategory({ id: null, name: '', icon: 'pricetag' })} />
+
+      <Sheet visible={category !== null} title={category?.id == null ? 'New category' : 'Edit category'} onClose={() => setCategory(null)}>
+        <Field
+          label="Name"
+          value={category?.name ?? ''}
+          onChangeText={(name) => category && setCategory({ ...category, name })}
+          placeholder="Food"
+          autoFocus
+        />
+        <IconPicker value={category?.icon ?? 'pricetag'} onPick={(icon) => category && setCategory({ ...category, icon })} />
+        <Button label="Save" onPress={saveCategory} disabled={!category?.name.trim()} />
+        {category?.id != null && <Button label="Delete category" onPress={deleteCategory} danger />}
+      </Sheet>
 
       <Text style={s.section}>App</Text>
       <Text style={s.version}>Version {expo.version}</Text>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
   type TextInputProps
@@ -192,6 +192,38 @@ export function Button({ label, onPress, danger, disabled }: {
 
 export function Empty({ text }: { text: string }) {
   return <Text style={s.empty}>{text}</Text>;
+}
+
+export type IconName = keyof typeof Ionicons.glyphMap;
+
+export const CATEGORY_ICONS: IconName[] = [
+  'pricetag', 'fast-food', 'restaurant', 'cafe', 'beer', 'cart', 'bag-handle', 'shirt',
+  'car', 'bus', 'airplane', 'home', 'flash', 'water', 'wifi', 'phone-portrait',
+  'medkit', 'fitness', 'film', 'game-controller', 'musical-notes', 'gift', 'school', 'book',
+  'paw', 'construct', 'card', 'briefcase'
+];
+
+// grid of category icons; the picked one is highlighted
+export function IconPicker({ value, onPick }: { value: string; onPick: (icon: IconName) => void }) {
+  return (
+    <View style={s.options}>
+      {CATEGORY_ICONS.map((icon) => (
+        <Pressable key={icon} onPress={() => onPick(icon)} style={[s.round, icon === value && s.optionOn]}>
+          <Ionicons name={icon} size={20} color={icon === value ? color.bg : color.text} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+// runs `open` each time the + button's counter goes up after mount (a remount doesn't reopen the sheet)
+export function useOnAdd(add: number, open: () => void) {
+  const seen = useRef(add);
+  useEffect(() => {
+    if (add === seen.current) return;
+    seen.current = add;
+    open();
+  }, [add]);
 }
 
 // "1,200" / "1200.50" -> number; NaN if junk

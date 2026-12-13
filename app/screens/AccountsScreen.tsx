@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import * as accountsAPI from '../db/accountsAPI';
 import type { AccountWithBalance } from '../db/accountsAPI';
 import { color } from '../theme';
-import { Button, Card, Empty, Field, Header, Hero, ListRow, Screen, Sheet, Tile, parseAmount } from '../ui';
+import { Button, Card, Empty, Field, Header, Hero, ListRow, Screen, Sheet, Tile, parseAmount, useOnAdd } from '../ui';
 import { inr } from './activity';
 
 interface Draft {
@@ -12,10 +12,12 @@ interface Draft {
   balance: string;
 }
 
-export default function AccountsScreen() {
+export default function AccountsScreen({ add }: { add: number }) {
   const [v, reload] = useReducer((x: number) => x + 1, 0);
   const accounts = useMemo(() => accountsAPI.getAll(), [v]);
   const [draft, setDraft] = useState<Draft | null>(null);
+
+  useOnAdd(add, () => setDraft({ id: null, name: '', balance: '' }));
 
   const totalBalance = accounts.reduce((a, x) => a + x.current_balance, 0);
   const opening = parseAmount(draft?.balance || '0');
@@ -48,7 +50,7 @@ export default function AccountsScreen() {
 
   return (
     <Screen>
-      <Header title="Accounts" icon="add" onPress={() => setDraft({ id: null, name: '', balance: '' })} />
+      <Header title="Accounts" />
       <Hero
         label="Total balance"
         value={inr(totalBalance, 0)}

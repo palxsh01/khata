@@ -1,19 +1,21 @@
 import db, { wipeAll } from './database';
 import * as accountsAPI from './accountsAPI';
 import * as budgetAPI from './budgetAPI';
+import * as categoriesAPI from './categoriesAPI';
 import * as peopleAPI from './peopleAPI';
 import * as splitsAPI from './splitsAPI';
 import * as transactionsAPI from './transactionsAPI';
 
+// what, base amount, category, where
 const ITEMS = [
-  ['Groceries', 900],
-  ['Coffee', 180],
-  ['Lunch', 350],
-  ['Auto', 120],
-  ['Petrol', 1500],
-  ['Movie', 600],
-  ['Medicine', 420],
-  ['Snacks', 90]
+  ['Groceries', 900, 'Groceries', 'DMart'],
+  ['Coffee', 180, 'Food', 'Third Wave'],
+  ['Lunch', 350, 'Food', 'Office canteen'],
+  ['Auto', 120, 'Transport', null],
+  ['Petrol', 1500, 'Transport', 'HP pump'],
+  ['Movie', 600, 'Fun', 'PVR'],
+  ['Medicine', 420, 'Health', 'Apollo'],
+  ['Snacks', 90, 'Food', null]
 ] as const;
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -42,6 +44,10 @@ export function seed(now = new Date()): void {
   const hdfc = accountsAPI.create('HDFC', 50000);
   const cash = accountsAPI.create('Cash', 3000);
   const [aman, bina, rahul] = ['Aman', 'Bina', 'Rahul'].map((n) => peopleAPI.create(n));
+  const category = new Map(
+    ([['Food', 'fast-food'], ['Groceries', 'cart'], ['Transport', 'car'], ['Fun', 'film'], ['Health', 'medkit']] as const)
+      .map(([n, icon]) => [n, categoriesAPI.create(n, icon)])
+  );
 
   budgetAPI.create(pm, py, 30000);
   budgetAPI.create(month, year, 30000);
@@ -50,10 +56,12 @@ export function seed(now = new Date()): void {
   let i = 0;
   const spendDay = (y: number, m: number, d: number) => {
     for (const h of [9, 17]) {
-      const [what, base] = ITEMS[i % ITEMS.length];
+      const [what, base, cat, where] = ITEMS[i % ITEMS.length];
       const id = transactionsAPI.create({
         amount: base + ((i * 37) % 200),
         paid_for: what,
+        place: where,
+        category_id: category.get(cat),
         account_id: i % 3 ? hdfc : cash
       });
       at(id, y, m, d, h);
