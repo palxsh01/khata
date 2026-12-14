@@ -36,7 +36,8 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
   };
   const monthName = (y: number, m: number) => new Date(y, m - 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
-  const [type, setType] = useState<TxType>('expense');
+  const [type, setType] = useState<TxType | 'all'>('expense');
+  const net = type === 'all'; // All shows income − expense
   const [accountIdx, setAccountIdx] = useState(-1); // -1 = all accounts
   const [range, setRange] = useState<Range>('month');
   const [monthBack, setMonthBack] = useState(0); // Month view: 0 = this month
@@ -85,12 +86,13 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
 
   const accountId = accounts[accountIdx]?.id ?? null;
   const shown = applyFilters(all.filter(inRange), type, accountId);
-  const sum = total(shown);
+  const sum = total(shown, net);
 
-  // only Month compares: this month against the same days of the last, past months whole
+  // only Month compares: this month against the same days of the last, past months whole.
+  // ponytail: no % for All, a % change of a net that can flip sign misleads; add if wanted
   const [py, pm] = ym(monthBack + 1);
   let pct: number | null = null;
-  if (range === 'month') {
+  if (range === 'month' && !net) {
     const prev = all.filter((t) => t.created_at >= isoDate(new Date(py, pm - 1, 1)) && t.created_at < start);
     const cutoff = monthBack ? 31 : now.getDate();
     pct = pctChange(sum, total(applyFilters(prev, type, accountId).filter((t) => dayOf(t) <= cutoff)));
@@ -111,7 +113,7 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
     const b = dayBuckets(y, m);
     const e = isoDate(new Date(y, m, 1));
     const txs = applyFilters(all.filter((t) => t.created_at >= b[0].start && t.created_at < e), type, accountId);
-    return <Bars totals={bucketTotals(txs, b)} buckets={b} upTo={b.filter((x) => x.start <= today).length} />;
+    return <Bars totals={bucketTotals(txs, b, net)} buckets={b} upTo={b.filter((x) => x.start <= today).length} />;
   };
 
   return (
@@ -138,7 +140,7 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
       )}
 
       <Hero
-        label={`${type === 'expense' ? 'Spent' : 'Earned'} ${phrase}`}
+        label={`${net ? 'Net' : type === 'expense' ? 'Spent' : 'Earned'} ${phrase}`}
         value={inr(sum, 0)}
         sub={pct !== null && (
           <View style={s.delta}>
@@ -174,13 +176,13 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
           )}
         </View>
       ) : (
-        <Bars totals={bucketTotals(shown, buckets)} buckets={buckets} upTo={buckets.filter((b) => b.start <= today).length} />
+        <Bars totals={bucketTotals(shown, buckets, net)} buckets={buckets} upTo={buckets.filter((b) => b.start <= today).length} />
       )}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         <Chip
-          label={type === 'expense' ? 'Expenses' : 'Income'}
-          onPress={() => setType(type === 'expense' ? 'income' : 'expense')}
+          label={net ? 'All' : type === 'expense' ? 'Expenses' : 'Income'}
+          onPress={() => setType(type === 'expense' ? 'income' : type === 'income' ? 'all' : 'expense')}
         />
         <Chip
           label={accounts[accountIdx]?.name ?? 'All accounts'}
@@ -188,7 +190,7 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
         />
       </ScrollView>
 
-      {groupByDay(shown).map((g) => (
+      {groupByDay(shown, net).map((g) => (
         <View key={g.date}>
           <View style={s.sectionHeader}>
             <Text style={s.sectionText}>{dayLabel(g.date, now)}</Text>
@@ -200,7 +202,7 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
         </View>
       ))}
 
-      {!shown.length && <Empty text={`No ${type === 'expense' ? 'expenses' : 'income'} ${phrase}`} />}
+      {!shown.length && <Empty text={`No ${net ? 'transactions' : type === 'expense' ? 'expenses' : 'income'} ${phrase}`} />}
 
       {sheet !== null && (
         <TransactionSheet
@@ -216,6 +218,7 @@ export default function HomeScreen({ add, visible = true }: { add: number; visib
   );
 }
 
+// negative totals (a net loss under All) draw as flat bars.
 // bars after `upTo` haven't happened yet and are drawn as ghosts; holding a bar shows its date and total
 function Bars({ totals, buckets, upTo }: { totals: number[]; buckets: Bucket[]; upTo: number }) {
   const [sel, setSel] = useState<number | null>(null);
@@ -243,7 +246,7 @@ function Bars({ totals, buckets, upTo }: { totals: number[]; buckets: Bucket[]; 
                   { width },
                   i >= upTo
                     ? { height: CHART_H, backgroundColor: color.track, opacity: 0.35 }
-                    : { height: Math.max((v / max) * CHART_H, 2), backgroundColor: v ? color.text : color.track },
+                    : { height: Math.max((v / max) * CHART_H, 2), backgroundColor: v > 0 ? color.text : color.track },
                   sel !== null && sel !== i && { opacity: 0.35 }
                 ]}
               />

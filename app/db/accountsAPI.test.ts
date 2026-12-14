@@ -22,6 +22,15 @@ describe('accountsAPI', () => {
     expect(accounts.getAll().map((a) => [a.name, a.current_balance])).toEqual([['Cash', 5], ['SBI', 10]]);
   });
 
+  it('setDefault leaves exactly one default', () => {
+    const a = accounts.create('HDFC');
+    const b = accounts.create('SBI');
+    expect(accounts.getByID(a)?.is_default).toBe(0);
+    accounts.setDefault(a);
+    accounts.setDefault(b);
+    expect(accounts.getAll().map((x) => [x.name, x.is_default])).toEqual([['HDFC', 0], ['SBI', 1]]);
+  });
+
   it('getByID returns null when missing', () => {
     expect(accounts.getByID(999)).toBeNull();
   });

@@ -76,6 +76,11 @@ if (!cols.includes('category_id')) {
 }
 
 const catCols = db.getAllSync<{ name: string }>(`PRAGMA table_info(categories)`).map((c) => c.name);
+const accCols = db.getAllSync<{ name: string }>(`PRAGMA table_info(accounts)`).map((c) => c.name);
+if (!accCols.includes('is_default')) {
+  db.execSync(`ALTER TABLE accounts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1))`);
+}
+
 if (!catCols.includes('icon')) db.execSync(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT 'pricetag'`);
 
 // irreversible: empties every table (You page "Delete everything", dev seed, tests)

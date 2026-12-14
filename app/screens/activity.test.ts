@@ -25,6 +25,15 @@ describe('activity helpers', () => {
     expect(total(applyFilters(txs, 'expense', null))).toBe(150);
   });
 
+  it('All is net: income minus my expenses', () => {
+    const all = applyFilters(txs, 'all', null);
+    expect(all).toHaveLength(4);
+    expect(total(all, true)).toBe(4850);
+    const days = bucketTotals(all, dayBuckets(2026, 9), true);
+    expect([days[0], days[23], days[24]]).toEqual([5000, -50, -100]);
+    expect(groupByDay(all, true).map((g) => g.total)).toEqual([-100, -50, 5000]);
+  });
+
   it('daily totals land on the right day', () => {
     const days = bucketTotals(applyFilters(txs, 'expense', null), dayBuckets(2026, 9));
     expect(days).toHaveLength(30);

@@ -38,7 +38,9 @@ export default function TransactionSheet({ id, onClose, onSaved }: { id: number 
   const [categoryId, setCategoryId] = useState<number | null>(tx?.category_id ?? null);
   const [date, setDate] = useState(origDate);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [accountId, setAccountId] = useState<number | null>(tx ? tx.account_id : accounts[0]?.id ?? null);
+  const [accountId, setAccountId] = useState<number | null>(
+    tx ? tx.account_id : (accounts.find((a) => a.is_default) ?? accounts[0])?.id ?? null
+  );
   const [payer, setPayer] = useState<number | null>(origPayer); // null = me
   // person -> typed share ('' = equal)
   const [picked, setPicked] = useState<Map<number, string>>(
