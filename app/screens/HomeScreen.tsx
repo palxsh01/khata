@@ -24,7 +24,7 @@ const RANGES = [
   { id: 'all', label: 'Lifetime' }
 ];
 
-export default function HomeScreen({ add }: { add: number }) {
+export default function HomeScreen({ add, visible = true }: { add: number; visible?: boolean }) {
   const now = new Date();
   const today = isoDate(now);
   const cy = now.getFullYear();
@@ -47,7 +47,7 @@ export default function HomeScreen({ add }: { add: number }) {
   // sheet: null = closed, 0 = new transaction, else the id being viewed / edited
   const [sheet, setSheet] = useState<number | null>(null);
   const [v, reload] = useReducer((x: number) => x + 1, 0);
-  useOnAdd(add, () => setSheet(0));
+  useOnAdd(add, () => visible && setSheet(0)); // + on other tabs must not open this sheet
 
   // ponytail: every transaction loaded on mount and after each save; query per range if this gets slow
   // getAll(-1): SQLite reads LIMIT -1 as no limit
@@ -55,7 +55,7 @@ export default function HomeScreen({ add }: { add: number }) {
     all: transactionsAPI.getAll(-1),
     accounts: accountsAPI.getAll(),
     icons: new Map(categoriesAPI.getAll().map((c) => [c.id, c.icon as IconName]))
-  }), [v]);
+  }), [v, visible]); // re-query on return: other tabs may have added transactions
   const [fy, fm] = (all[all.length - 1]?.created_at ?? today).split('-').map(Number);
 
   let buckets: Bucket[];
@@ -155,7 +155,8 @@ export default function HomeScreen({ add }: { add: number }) {
       />
 
       {range === 'month' ? (
-        <View onLayout={(e) => setChartW(e.nativeEvent.layout.width)}>
+        // ignore the 0 width reported while hidden, or the list would unmount
+        <View onLayout={(e) => e.nativeEvent.layout.width && setChartW(e.nativeEvent.layout.width)}>
           {chartW > 0 && (
             <FlatList
               ref={listRef}
@@ -312,7 +313,7 @@ const s = StyleSheet.create({
   delta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   deltaText: { fontSize: 14 },
 
-  chart: { marginBottom: space.section },
+  chart: { marginBottom: space.section, paddingTop: 8 }, // room for the max label at top: -8
   chartRow: { flexDirection: 'row', height: CHART_H },
   bars: { flex: 1, flexDirection: 'row', alignItems: 'flex-end' },
   barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
