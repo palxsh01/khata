@@ -37,6 +37,13 @@ export default function AccountsScreen({ add }: { add: number }) {
     }
   };
 
+  const makeDefault = () => {
+    if (draft?.id == null) return;
+    accountsAPI.setDefault(draft.id);
+    setDraft(null);
+    reload();
+  };
+
   const remove = () => {
     if (draft?.id == null) return;
     try {
@@ -66,6 +73,7 @@ export default function AccountsScreen({ add }: { add: number }) {
               left={<Tile id={a.id} text={a.name} />}
               title={a.name}
               sub={`opening ${inr(a.balance, 0)}`}
+              tags={a.is_default ? ['default'] : undefined}
               right={inr(a.current_balance)}
               rightColor={a.current_balance < 0 ? color.negative : undefined}
               onPress={() => edit(a)}
@@ -92,6 +100,9 @@ export default function AccountsScreen({ add }: { add: number }) {
           placeholder="0"
         />
         <Button label="Save" onPress={save} disabled={!valid} />
+        {draft?.id != null && !accounts.find((a) => a.id === draft.id)?.is_default && (
+          <Button label="Set as default" onPress={makeDefault} />
+        )}
         {draft?.id != null && <Button label="Delete account" onPress={remove} danger />}
       </Sheet>
     </Screen>

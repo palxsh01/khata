@@ -43,7 +43,11 @@ export default function App() {
 
   return (
     <View style={s.root}>
-      <Screen key={`${active}-${version}`} onChanged={bump} add={add} />
+      {/* Activity stays mounted (hidden when off-tab) so its chart isn't rebuilt on every visit */}
+      <View style={[s.root, active !== 2 && { display: 'none' }]}>
+        <HomeScreen key={version} add={add} visible={active === 2} />
+      </View>
+      {active !== 2 && <Screen key={`${active}-${version}`} onChanged={bump} add={add} />}
 
       {/* DEV ONLY: stripped from release builds by the __DEV__ guard */}
       {__DEV__ && (

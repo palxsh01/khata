@@ -4,6 +4,7 @@ export interface Account {
   id: number;
   name: string;
   balance: number;
+  is_default: number; // 1 = preselected when adding a transaction; at most one
   created_at: string;
 }
 
@@ -59,6 +60,11 @@ export function update(id: number, fields: Partial<Pick<Account, 'name' | 'balan
       id
     ]
   );
+}
+
+// makes `id` the only default account
+export function setDefault(id: number): void {
+  db.runSync(`UPDATE accounts SET is_default = (id = ?)`, [id]);
 }
 
 export function remove(id: number): void {

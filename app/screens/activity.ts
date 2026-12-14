@@ -6,15 +6,18 @@ export interface DayGroup {
   items: Transaction[];
 }
 
-export function applyFilters(txs: Transaction[], type: TxType, accountId: number | null): Transaction[] {
-  return txs.filter((t) => t.type === type && (accountId === null || t.account_id === accountId));
+// 'all' = expenses and income together
+export function applyFilters(txs: Transaction[], type: TxType | 'all', accountId: number | null): Transaction[] {
+  return txs.filter((t) => (type === 'all' || t.type === type) && (accountId === null || t.account_id === accountId));
 }
 
-// only money that actually left / reached my pocket counts; a friend paying isn't my spend
+// only money that actually left / reached my pocket counts; a friend paying isn't my spend.
+// net: income counts up and expenses down (income − expense)
 const mine = (t: Transaction) => t.paid_by === 'me';
+const value = (t: Transaction, net: boolean) => (!mine(t) ? 0 : net && t.type === 'expense' ? -t.amount : t.amount);
 
-export function total(txs: Transaction[]): number {
-  return txs.reduce((s, t) => (mine(t) ? s + t.amount : s), 0);
+export function total(txs: Transaction[], net = false): number {
+  return txs.reduce((s, t) => s + value(t, net), 0);
 }
 
 // day of month from 'YYYY-MM-DD HH:MM:SS'
@@ -71,24 +74,24 @@ export function monthBuckets(year: number, month: number, count: number): Bucket
 }
 
 // my spend per bucket; txs are assumed to already be inside the buckets' span
-export function bucketTotals(txs: Transaction[], buckets: Bucket[]): number[] {
+export function bucketTotals(txs: Transaction[], buckets: Bucket[], net = false): number[] {
   const out = buckets.map(() => 0);
   for (const t of txs) {
     const i = buckets.findLastIndex((b) => b.start <= t.created_at);
-    if (i >= 0 && mine(t)) out[i] += t.amount;
+    if (i >= 0) out[i] += value(t, net);
   }
   return out;
 }
 
 // txs arrive newest first, so groups come out newest first too
-export function groupByDay(txs: Transaction[]): DayGroup[] {
+export function groupByDay(txs: Transaction[], net = false): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const t of txs) {
     const date = t.created_at.slice(0, 10);
     let g = groups[groups.length - 1];
     if (g?.date !== date) groups.push((g = { date, total: 0, items: [] }));
     g.items.push(t);
-    if (mine(t)) g.total += t.amount;
+    g.total += value(t, net);
   }
   return groups;
 }
